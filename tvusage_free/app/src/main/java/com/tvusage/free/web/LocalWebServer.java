@@ -91,6 +91,13 @@ public class LocalWebServer extends NanoHTTPD {
                     resp.addHeader("Set-Cookie", "tv_auth_token=" + newToken + "; Path=/; HttpOnly");
                     return resp;
                 } else {
+                    com.tvusage.free.bot.TelegramWorker.sendWrongPinAlert(
+                            context,
+                            enteredPin.isEmpty() ? "(пусто)" : enteredPin,
+                            "Веб-админка",
+                            0,
+                            0
+                    );
                     return renderLoginPage("Неверный пароль. Попробуйте еще раз.");
                 }
             } catch (Exception e) {
@@ -170,8 +177,17 @@ public class LocalWebServer extends NanoHTTPD {
                 if (params.containsKey("limit")) {
                     prefs.setDailyLimitMinutes(Integer.parseInt(params.get("limit")));
                 }
-                if (params.containsKey("pin") && !params.get("pin").trim().isEmpty()) {
-                    prefs.setParentPin(getEnteredPinClean(params.get("pin")));
+                String newPin = getEnteredPinClean(params.get("pin"));
+                String confirmPin = getEnteredPinClean(params.get("pin_confirm"));
+                if (!newPin.isEmpty() || !confirmPin.isEmpty()) {
+                    if (!newPin.equals(confirmPin)) {
+                        return newFixedLengthResponse(Response.Status.BAD_REQUEST, MIME_HTML,
+                                "<html><body style='font-family:sans-serif;background:#0d0f12;color:#ff5252;text-align:center;margin-top:50px'>" +
+                                        "<h2>❌ Пароли не совпадают!</h2>" +
+                                        "<p style='color:#a0a5b1'>Новый пароль и подтверждение должны быть одинаковыми.</p>" +
+                                        "<a href='/' style='color:#00e676'>Вернуться в админку</a></body></html>");
+                    }
+                    prefs.setParentPin(newPin);
                 }
                 if (params.containsKey("tg_token")) {
                     prefs.setTgBotToken(params.get("tg_token").trim());
@@ -309,6 +325,11 @@ public class LocalWebServer extends NanoHTTPD {
                 "details[open] summary::after{content:'▼'}" +
                 "details summary h2{margin:0;display:inline-block}" +
                 "details .card-content{margin-top:14px;cursor:default}" +
+                ".dpad-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px;max-width:240px}" +
+                ".dpad-btn{background:#232834;color:#fff;border:1px solid #363c4d;border-radius:8px;padding:10px;font-size:18px;cursor:pointer}" +
+                ".dpad-btn:active{background:#00e676;color:#000}" +
+                ".pin-box{background:#202530;padding:12px;border-radius:8px;border:1px solid #2e333d;font-size:18px;letter-spacing:4px;min-height:22px;color:#00e676;text-align:center;margin-top:6px}" +
+                ".pin-err{display:none;color:#ff5252;background:#351a1d;padding:10px;border-radius:8px;margin-top:10px;font-size:13px}" +
                 "</style></head><body>" +
                 "<div class='top-bar'>" +
                 "<div><span style='color:#8c93a4;font-size:13px'>🔒 Авторизовано</span> <span style='background:#222733;color:#00e676;font-size:11px;padding:2px 6px;border-radius:4px;font-weight:bold;margin-left:6px'>v1.1.0</span></div>" +
@@ -350,7 +371,7 @@ public class LocalWebServer extends NanoHTTPD {
                 timelineHtml +
                 "</div>" +
                 "</details>" +
-                "<form method='POST' action='/save'>" +
+                "<form method='POST' action='/save' onsubmit='return validatePinForm()'>" +
                 "<details class='card'>" +
                 "<summary><h2>🎯 Выбор программ под ограничение</h2></summary>" +
                 "<div class='card-content'>" +
@@ -363,9 +384,29 @@ public class LocalWebServer extends NanoHTTPD {
                 "<label>Базовый ежедневный лимит (минут):</label>" +
                 "<input type='number' name='limit' value='" + baseLimit + "' min='0' placeholder='Например: 1, 10, 45, 60'>" +
                 "<small style='color:#7a808c'>0 = без лимита. Можно ставить 1 минуту, 10 минут или 60 минут.</small>" +
-                "<label>Сменить родительский пароль стрелок (пульта):</label>" +
-                "<input type='password' name='pin' placeholder='Оставьте пустым, чтобы не менять'>" +
-                "<small style='color:#7a808c'>Формат стрелок через запятую: UP,UP,DOWN,DOWN или LEFT,RIGHT,UP,DOWN</small>" +
+                "<label>Сменить родительский пароль стрелок (нажмите кнопки, оставьте пустым чтобы не менять):</label>" +
+                "<input type='hidden' id='pinNewInput' name='pin' value=''>" +
+                "<div style='margin-top:8px;font-size:12px;color:#8c93a4'>1. Новый пароль (до 6 стрелок):</div>" +
+                "<div id='pinNewDisplay' class='pin-box'>Не меняется</div>" +
+                "<div class='dpad-grid'>" +
+                "<div></div><button type='button' class='dpad-btn' onclick='addPinKey(\"new\",\"UP\")'>⬆️</button><button type='button' class='dpad-btn' onclick='backPinKey(\"new\")'>⌫</button>" +
+                "<button type='button' class='dpad-btn' onclick='addPinKey(\"new\",\"LEFT\")'>⬅️</button>" +
+                "<button type='button' class='dpad-btn' onclick='clearPinKeys(\"new\")'>🔄</button>" +
+                "<button type='button' class='dpad-btn' onclick='addPinKey(\"new\",\"RIGHT\")'>➡️</button>" +
+                "<div></div><button type='button' class='dpad-btn' onclick='addPinKey(\"new\",\"DOWN\")'>⬇️</button><div></div>" +
+                "</div>" +
+                "<input type='hidden' id='pinConfirmInput' name='pin_confirm' value=''>" +
+                "<div style='margin-top:12px;font-size:12px;color:#8c93a4'>2. Повторите новый пароль:</div>" +
+                "<div id='pinConfirmDisplay' class='pin-box'>Не меняется</div>" +
+                "<div class='dpad-grid'>" +
+                "<div></div><button type='button' class='dpad-btn' onclick='addPinKey(\"confirm\",\"UP\")'>⬆️</button><button type='button' class='dpad-btn' onclick='backPinKey(\"confirm\")'>⌫</button>" +
+                "<button type='button' class='dpad-btn' onclick='addPinKey(\"confirm\",\"LEFT\")'>⬅️</button>" +
+                "<button type='button' class='dpad-btn' onclick='clearPinKeys(\"confirm\")'>🔄</button>" +
+                "<button type='button' class='dpad-btn' onclick='addPinKey(\"confirm\",\"RIGHT\")'>➡️</button>" +
+                "<div></div><button type='button' class='dpad-btn' onclick='addPinKey(\"confirm\",\"DOWN\")'>⬇️</button><div></div>" +
+                "</div>" +
+                "<div id='pinError' class='pin-err'></div>" +
+                "<small style='color:#7a808c'>Оба поля должны совпадать. Если оставить пустыми — пароль не изменится.</small>" +
                 "<label>Telegram Bot Token (необязательно):</label>" +
                 "<input type='text' name='tg_token' value='" + tgToken + "' placeholder='123456:ABC-DEF...'>" +
                 "<label>Telegram Admin Chat ID (необязательно):</label>" +
@@ -375,6 +416,40 @@ public class LocalWebServer extends NanoHTTPD {
                 "<button type='submit' class='btn'>Сохранить изменения</button>" +
                 "</div></form>" +
                 "<script>" +
+                "var pinBuffers = {new: [], confirm: []};" +
+                "function renderPinBuffer(which) {" +
+                "  var arr = pinBuffers[which];" +
+                "  var inpId = which === 'new' ? 'pinNewInput' : 'pinConfirmInput';" +
+                "  var dispId = which === 'new' ? 'pinNewDisplay' : 'pinConfirmDisplay';" +
+                "  document.getElementById(inpId).value = arr.join(',');" +
+                "  document.getElementById(dispId).innerText = arr.length ? arr.map(function(x){return x==='UP'?'⬆️':x==='DOWN'?'⬇️':x==='LEFT'?'⬅️':'➡️';}).join(' ') : 'Не меняется';" +
+                "  document.getElementById('pinError').style.display = 'none';" +
+                "}" +
+                "function addPinKey(which, k) {" +
+                "  if (pinBuffers[which].length >= 6) return;" +
+                "  pinBuffers[which].push(k);" +
+                "  renderPinBuffer(which);" +
+                "}" +
+                "function backPinKey(which) {" +
+                "  pinBuffers[which].pop();" +
+                "  renderPinBuffer(which);" +
+                "}" +
+                "function clearPinKeys(which) {" +
+                "  pinBuffers[which] = [];" +
+                "  renderPinBuffer(which);" +
+                "}" +
+                "function validatePinForm() {" +
+                "  var p1 = document.getElementById('pinNewInput').value;" +
+                "  var p2 = document.getElementById('pinConfirmInput').value;" +
+                "  if ((p1 || p2) && p1 !== p2) {" +
+                "    var err = document.getElementById('pinError');" +
+                "    err.innerText = '❌ Пароли не совпадают! Введите одинаковую комбинацию дважды.';" +
+                "    err.style.display = 'block';" +
+                "    err.scrollIntoView({behavior:'smooth', block:'center'});" +
+                "    return false;" +
+                "  }" +
+                "  return true;" +
+                "}" +
                 "function appendChatId(id) {" +
                 "  var inp = document.getElementById('tgChatIdInput');" +
                 "  if (!inp.value.trim()) { inp.value = id; } else if (inp.value.indexOf(id) === -1) { inp.value = inp.value.trim() + ', ' + id; }" +

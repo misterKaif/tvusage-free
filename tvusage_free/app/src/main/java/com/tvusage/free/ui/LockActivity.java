@@ -2,9 +2,12 @@ package com.tvusage.free.ui;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.KeyEvent;
 import android.view.View;
 import android.widget.Button;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.Nullable;
@@ -38,9 +41,17 @@ public class LockActivity extends AppCompatActivity {
     private AppPreferences prefs;
     private final List<String> enteredSequence = new ArrayList<>();
     private View[] dots;
+    private TextView tvLockoutStatus;
     private Button btnAskTime;
     private Button btnContinue;
     private boolean isUnlockForSettings = false;
+    private final Handler lockoutHandler = new Handler(Looper.getMainLooper());
+    private final Runnable lockoutTickRunnable = new Runnable() {
+        @Override
+        public void run() {
+            refreshLockoutUi();
+        }
+    };
     public static final String ACTION_TIME_CHANGED = "com.tvusage.free.ACTION_TIME_CHANGED";
     public static final String EXTRA_GRANTED_MESSAGE = "extra_granted_message";
 
@@ -53,6 +64,7 @@ public class LockActivity extends AppCompatActivity {
                     msg = "Время обновлено родителями!";
                 }
                 Toast.makeText(LockActivity.this, msg, Toast.LENGTH_LONG).show();
+                refreshLockoutUi();
                 if (!prefs.isTimeExpired() && !isUnlockForSettings) {
                     // Time was added, auto close or update Continue button
                     finish();
@@ -83,6 +95,7 @@ public class LockActivity extends AppCompatActivity {
                 findViewById(R.id.dot6)
         };
 
+        tvLockoutStatus = findViewById(R.id.tvLockoutStatus);
         btnContinue = findViewById(R.id.btnContinue);
         btnAskTime = findViewById(R.id.btnAskTime);
 
@@ -99,6 +112,7 @@ public class LockActivity extends AppCompatActivity {
         });
 
         updateButtonsState();
+        refreshLockoutUi();
 
         // Pause playing media and stop background processes of the blocked app
         if (!isUnlockForSettings) {
@@ -138,6 +152,7 @@ public class LockActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        lockoutHandler.removeCallbacksAndMessages(null);
         try {
             unregisterReceiver(unlockReceiver);
         } catch (Exception ignored) {}
@@ -211,6 +226,12 @@ public class LockActivity extends AppCompatActivity {
     }
 
     private void handleArrowInput(String arrow) {
+        int lockoutRemaining = prefs.getPinLockoutRemainingSeconds();
+        if (lockoutRemaining > 0) {
+            refreshLockoutUi();
+            return;
+        }
+
         if (enteredSequence.size() >= dots.length) {
             resetDots();
         }
@@ -222,6 +243,7 @@ public class LockActivity extends AppCompatActivity {
         String targetParentPin = prefs.getParentPin();
 
         if (currentPin.equals(targetParentPin)) {
+            prefs.resetPinLockout();
             if (isUnlockForSettings) {
                 // Parent opened settings on TV: only authorize settings, do NOT disable limits for apps
                 setResult(RESULT_OK);
@@ -234,9 +256,35 @@ public class LockActivity extends AppCompatActivity {
                 finish();
             }
         } else if (enteredSequence.size() >= targetParentPin.split(",").length) {
-            // Sequence length reached but PIN is incorrect
-            Toast.makeText(this, "Неверный пароль", Toast.LENGTH_SHORT).show();
+            // Sequence length reached but PIN is incorrect: apply progressive timeout and notify parents
+            String attempted = String.join(",", enteredSequence);
+            int timeoutSec = prefs.recordFailedPinAttempt();
+            int attempts = prefs.getFailedPinAttempts();
+            if (attempts >= 3) {
+                TelegramWorker.sendWrongPinAlert(
+                        this,
+                        attempted,
+                        isUnlockForSettings ? "Настройки ТВ" : "Экран блокировки ТВ",
+                        attempts,
+                        timeoutSec
+                );
+            }
+            Toast.makeText(this, "Неверный пароль! Подождите " + timeoutSec + " сек.", Toast.LENGTH_SHORT).show();
             resetDots();
+            refreshLockoutUi();
+        }
+    }
+
+    private void refreshLockoutUi() {
+        if (tvLockoutStatus == null) return;
+        lockoutHandler.removeCallbacks(lockoutTickRunnable);
+        int remaining = prefs.getPinLockoutRemainingSeconds();
+        if (remaining > 0) {
+            tvLockoutStatus.setText("Подождите " + remaining + " сек перед следующей попыткой");
+            tvLockoutStatus.setVisibility(View.VISIBLE);
+            lockoutHandler.postDelayed(lockoutTickRunnable, 1000);
+        } else {
+            tvLockoutStatus.setVisibility(View.GONE);
         }
     }
 

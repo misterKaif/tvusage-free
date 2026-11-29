@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+
+    <!-- Dark Leanback banner background -->
+    <path
+        android:fillColor="#12151B"
+        android:pathData="M0,0 H320 V180 H0 Z" />
+
+    <!-- Accent top/bottom subtle gradient-like bars -->
+    <path
+        android:fillColor="#18202B"
+        android:pathData="M0,0 H320 V14 H0 Z" />
+    <path
+        android:fillColor="#00E676"
+        android:pathData="M0,174 H320 V180 H0 Z" />
+
+    <!-- TV frame emblem -->
+    <path
+        android:fillColor="#1A202B"
+        android:pathData="M48,42 H148 A8,8 0 0 1 156,50 V118 A8,8 0 0 1 148,126 H48 A8,8 0 0 1 40,118 V50 A8,8 0 0 1 48,42 Z"
+        android:strokeColor="#00E676"
+        android:strokeWidth="4" />
+
+    <!-- TV stand -->
+    <path
+        android:fillColor="#00E676"
+        android:pathData="M93,126 H103 V136 H93 Z" />
+    <path
+        android:fillColor="#00E676"
+        android:pathData="M78,136 H118 A2,2 0 0 1 120,138 V140 A2,2 0 0 1 118,142 H78 A2,2 0 0 1 76,140 V138 A2,2 0 0 1 78,136 Z" />
+
+    <!-- Lock inside TV -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M88,74 V66 A10,10 0 0 1 108,66 V74"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#00E676"
+        android:pathData="M82,74 H114 A4,4 0 0 1 118,78 V100 A4,4 0 0 1 114,104 H82 A4,4 0 0 1 78,100 V78 A4,4 0 0 1 82,74 Z" />
+    <path
+        android:fillColor="#12151B"
+        android:pathData="M98,84 A3.5,3.5 0 1 0 98,91 A3.5,3.5 0 1 0 98,84 Z" />
+    <path
+        android:fillColor="#12151B"
+        android:pathData="M96.3,89 H99.7 V97 H96.3 Z" />
+
+    <!-- Right side: 6 PIN dots motif (3 filled green, 3 empty) -->
+    <path
+        android:fillColor="#00E676"
+        android:pathData="M188,78 A7,7 0 1 0 188,92 A7,7 0 1 0 188,78 Z" />
+    <path
+        android:fillColor="#00E676"
+        android:pathData="M210,78 A7,7 0 1 0 210,92 A7,7 0 1 0 210,78 Z" />
+    <path
+        android:fillColor="#00E676"
+        android:pathData="M232,78 A7,7 0 1 0 232,92 A7,7 0 1 0 232,78 Z" />
+    <path
+        android:fillColor="#2D3442"
+        android:pathData="M254,78 A7,7 0 1 0 254,92 A7,7 0 1 0 254,78 Z" />
+    <path
+        android:fillColor="#2D3442"
+        android:pathData="M276,78 A7,7 0 1 0 276,92 A7,7 0 1 0 276,78 Z" />
+
+    <!-- Accent bar below dots -->
+    <path
+        android:fillColor="#2D3442"
+        android:pathData="M181,106 H283 A3,3 0 0 1 286,109 V110 A3,3 0 0 1 283,113 H181 A3,3 0 0 1 178,110 V109 A3,3 0 0 1 181,106 Z" />
+    <path
+        android:fillColor="#00E676"
+        android:pathData="M181,106 H239 A3,3 0 0 1 242,109 V110 A3,3 0 0 1 239,113 H181 A3,3 0 0 1 178,110 V109 A3,3 0 0 1 181,106 Z" />
+</vector>

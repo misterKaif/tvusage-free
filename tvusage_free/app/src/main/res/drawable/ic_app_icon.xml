@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Dark rounded square background -->
+    <path
+        android:fillColor="#12151B"
+        android:pathData="M24,6 H84 A18,18 0 0 1 102,24 V84 A18,18 0 0 1 84,102 H24 A18,18 0 0 1 6,84 V24 A18,18 0 0 1 24,6 Z" />
+
+    <!-- Subtle outer green border -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M24,8 H84 A16,16 0 0 1 100,24 V84 A16,16 0 0 1 84,100 H24 A16,16 0 0 1 8,84 V24 A16,16 0 0 1 24,8 Z"
+        android:strokeColor="#223042"
+        android:strokeWidth="2" />
+
+    <!-- TV frame -->
+    <path
+        android:fillColor="#1A202B"
+        android:pathData="M22,26 H86 A6,6 0 0 1 92,32 V70 A6,6 0 0 1 86,76 H22 A6,6 0 0 1 16,70 V32 A6,6 0 0 1 22,26 Z"
+        android:strokeColor="#00E676"
+        android:strokeWidth="3.5" />
+
+    <!-- TV stand -->
+    <path
+        android:fillColor="#00E676"
+        android:pathData="M42,82 H66 A2,2 0 0 1 68,84 V85 A2,2 0 0 1 66,87 H42 A2,2 0 0 1 40,85 V84 A2,2 0 0 1 42,82 Z" />
+    <path
+        android:fillColor="#00E676"
+        android:pathData="M51,76 H57 V82 H51 Z" />
+
+    <!-- Lock shackle inside TV -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M46,47 V41 A8,8 0 0 1 62,41 V47"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round" />
+
+    <!-- Lock body -->
+    <path
+        android:fillColor="#00E676"
+        android:pathData="M42,47 H66 A3,3 0 0 1 69,50 V64 A3,3 0 0 1 66,67 H42 A3,3 0 0 1 39,64 V50 A3,3 0 0 1 42,47 Z" />
+
+    <!-- Keyhole -->
+    <path
+        android:fillColor="#12151B"
+        android:pathData="M54,53 A3,3 0 1 0 54,59 A3,3 0 1 0 54,53 Z" />
+    <path
+        android:fillColor="#12151B"
+        android:pathData="M52.7,57 H55.3 V63 H52.7 Z" />
+</vector>

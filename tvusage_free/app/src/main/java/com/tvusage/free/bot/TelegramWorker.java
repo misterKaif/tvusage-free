@@ -1,15 +1,21 @@
 package com.tvusage.free.bot;
 
 import android.content.Context;
+import android.media.AudioAttributes;
+import android.media.MediaPlayer;
 import android.os.Handler;
 import android.os.Looper;
+import android.widget.Toast;
 
 import com.tvusage.free.util.AppPreferences;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.concurrent.TimeUnit;
 
 import okhttp3.Call;
@@ -121,6 +127,13 @@ public class TelegramWorker {
                         sendMessageWithMenu(senderId, "🔻 Убавлено -" + minutes + " мин просмотра.\nОсталось: " + prefs.getRemainingMinutes() + " мин.");
                     } else if ("reject".equals(data)) {
                         sendMessageWithMenu(senderId, "❌ Запрос на добавление времени отклонен.");
+                    } else if ("reset_pin".equals(data)) {
+                        prefs.resetParentPinToDefault();
+                        broadcastTimeChanged("Пароль сброшен родителями на стандартный!");
+                        sendMessageWithMenu(senderId, "🔑 *Пароль сброшен!*\nНовый пароль: `⬆️ ⬆️ ⬇️ ⬇️` (`UP,UP,DOWN,DOWN`)\nТаймаут ожидания снят.");
+                    } else if ("sleep_tv".equals(data)) {
+                        com.tvusage.free.util.TvControlHelper.sleepTv(context);
+                        sendMessageWithMenu(senderId, "🌙 *Телевизор переведен в спящий режим (Standby).*");
                     }
                 }
             }
@@ -146,6 +159,18 @@ public class TelegramWorker {
                 return;
             }
 
+            // 2a. Handle incoming voice or audio messages from parents -> play on TV speakers
+            if (msg.has("voice") || msg.has("audio")) {
+                JSONObject media = msg.has("voice") ? msg.optJSONObject("voice") : msg.optJSONObject("audio");
+                String fileId = media != null ? media.optString("file_id") : "";
+                if (!fileId.isEmpty()) {
+                    downloadAndPlayVoice(chatId, fileId);
+                } else {
+                    sendMessageWithMenu(chatId, "⚠️ Не удалось получить файл голосового сообщения.");
+                }
+                return;
+            }
+
             if (text.startsWith("/start") || text.startsWith("/help") || text.equalsIgnoreCase("меню") || text.equals("/menu")) {
                 sendMessageWithMenu(chatId, "📺 *TVUsage Free Bot*\nУправление родительским контролем на телевизоре.\n\n" +
                         "• `<число>` (например `30`) — установить остаток минут на сегодня\n" +
@@ -155,7 +180,9 @@ public class TelegramWorker {
                         "• `/take <мин>` — убавить (забрать) минуты\n" +
                         "• `/unlock` — режим родителя до сна ТВ\n" +
                         "• `/lock` — заблокировать сейчас\n" +
-                        "• `/off` — выключить ТВ (в сон)\n\n" +
+                        "• `/reset_pin` — сбросить забытый пароль на `⬆️ ⬆️ ⬇️ ⬇️`\n" +
+                        "• `/off` — выключить ТВ (в сон)\n" +
+                        "• 🎙️ Отправьте *голосовое сообщение*, чтобы оно прозвучало на ТВ!\n\n" +
                         "Либо используйте кнопки меню ниже:");
             } else if (text.startsWith("/status") || text.contains("Статус") || text.contains("статистика")) {
                 sendDetailedStatus(chatId);
@@ -222,6 +249,10 @@ public class TelegramWorker {
             } else if (text.equals("🌙 Выключить ТВ (в сон)") || text.startsWith("/off") || text.contains("Выключить")) {
                 com.tvusage.free.util.TvControlHelper.sleepTv(context);
                 sendMessageWithMenu(chatId, "🌙 *Телевизор переведен в спящий режим (Standby).*");
+            } else if (text.startsWith("/reset_pin") || text.equals("🔑 Сбросить пароль")) {
+                prefs.resetParentPinToDefault();
+                broadcastTimeChanged("Пароль сброшен родителями на стандартный!");
+                sendMessageWithMenu(chatId, "🔑 *Пароль сброшен!*\nНовый пароль: `⬆️ ⬆️ ⬇️ ⬇️` (`UP,UP,DOWN,DOWN`)\nТаймаут ожидания снят.");
             } else if (text.equals("🔄 Сбросить счетчик сегодня") || text.startsWith("/reset")) {
                 prefs.resetTodayUsage();
                 broadcastTimeChanged("Счетчик за сегодня сброшен на 0");
@@ -376,6 +407,171 @@ public class TelegramWorker {
                 response.close();
             }
         });
+    }
+
+    /**
+     * Sends an alert to all configured parent Telegram chats when a wrong PIN is entered.
+     */
+    public static void sendWrongPinAlert(Context context, String enteredPin, String source, int attemptNumber, int timeoutSec) {
+        AppPreferences prefs = new AppPreferences(context);
+        String token = prefs.getTgBotToken();
+        String configured = prefs.getTgChatId().trim();
+        if (token.isEmpty() || configured.isEmpty()) return;
+
+        String prettyArrows = formatPinArrows(enteredPin);
+        StringBuilder msg = new StringBuilder();
+        msg.append("🚨 *Неверный ввод пароля!*\n");
+        msg.append("• Место: ").append(source).append("\n");
+        msg.append("• Введено: `").append(prettyArrows).append("`\n");
+        if (attemptNumber > 0) {
+            msg.append("• Попытка №").append(attemptNumber);
+            if (timeoutSec > 0) {
+                msg.append(" (таймаут ").append(timeoutSec).append(" сек)");
+            }
+            msg.append("\n");
+        }
+
+        String keyboardJson = "{\"inline_keyboard\":[[" +
+                "{\"text\":\"🔑 Сбросить пароль\",\"callback_data\":\"reset_pin\"}," +
+                "{\"text\":\"🌙 Выключить ТВ\",\"callback_data\":\"sleep_tv\"}" +
+                "]]}";
+
+        OkHttpClient client = new OkHttpClient();
+        for (String targetChatId : configured.split(",")) {
+            String cleanId = targetChatId.trim();
+            if (cleanId.isEmpty()) continue;
+
+            RequestBody body = new FormBody.Builder()
+                    .add("chat_id", cleanId)
+                    .add("text", msg.toString())
+                    .add("parse_mode", "Markdown")
+                    .add("reply_markup", keyboardJson)
+                    .build();
+
+            Request req = new Request.Builder()
+                    .url("https://api.telegram.org/bot" + token + "/sendMessage")
+                    .post(body)
+                    .build();
+
+            client.newCall(req).enqueue(new Callback() {
+                @Override
+                public void onFailure(Call call, IOException e) {}
+                @Override
+                public void onResponse(Call call, Response response) throws IOException {
+                    response.close();
+                }
+            });
+        }
+    }
+
+    private static String formatPinArrows(String rawPin) {
+        if (rawPin == null || rawPin.trim().isEmpty()) return "(пусто)";
+        String[] parts = rawPin.split(",");
+        StringBuilder sb = new StringBuilder();
+        for (String p : parts) {
+            String clean = p.trim().toUpperCase();
+            if (sb.length() > 0) sb.append(" ");
+            switch (clean) {
+                case "UP": sb.append("⬆️"); break;
+                case "DOWN": sb.append("⬇️"); break;
+                case "LEFT": sb.append("⬅️"); break;
+                case "RIGHT": sb.append("➡️"); break;
+                default: sb.append(clean); break;
+            }
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Downloads a Telegram voice/audio file via getFile and plays it through the TV speakers.
+     */
+    private void downloadAndPlayVoice(String chatId, String fileId) {
+        new Thread(() -> {
+            String token = prefs.getTgBotToken();
+            if (token.isEmpty()) return;
+
+            File tempFile = null;
+            try {
+                // 1. Resolve file_path from Telegram getFile API
+                Request metaReq = new Request.Builder()
+                        .url("https://api.telegram.org/bot" + token + "/getFile?file_id=" + fileId)
+                        .build();
+                String filePath = null;
+                try (Response metaResp = client.newCall(metaReq).execute()) {
+                    if (metaResp.isSuccessful() && metaResp.body() != null) {
+                        JSONObject json = new JSONObject(metaResp.body().string());
+                        if (json.optBoolean("ok")) {
+                            filePath = json.getJSONObject("result").optString("file_path");
+                        }
+                    }
+                }
+
+                if (filePath == null || filePath.isEmpty()) {
+                    sendMessageWithMenu(chatId, "⚠️ Не удалось получить путь к голосовому файлу.");
+                    return;
+                }
+
+                // 2. Download the audio bytes to app cache
+                tempFile = new File(context.getCacheDir(), "tg_voice_" + System.currentTimeMillis() + ".ogg");
+                Request dlReq = new Request.Builder()
+                        .url("https://api.telegram.org/file/bot" + token + "/" + filePath)
+                        .build();
+                try (Response dlResp = client.newCall(dlReq).execute()) {
+                    if (!dlResp.isSuccessful() || dlResp.body() == null) {
+                        sendMessageWithMenu(chatId, "⚠️ Ошибка скачивания голосового сообщения.");
+                        return;
+                    }
+                    try (InputStream is = dlResp.body().byteStream();
+                         FileOutputStream fos = new FileOutputStream(tempFile)) {
+                        byte[] buf = new byte[8192];
+                        int len;
+                        while ((len = is.read(buf)) != -1) {
+                            fos.write(buf, 0, len);
+                        }
+                    }
+                }
+
+                final File audioFile = tempFile;
+                mainHandler.post(() -> {
+                    Toast.makeText(context, "🔊 Голосовое сообщение от родителей", Toast.LENGTH_LONG).show();
+                    playAudioFile(audioFile, chatId);
+                });
+            } catch (Exception e) {
+                e.printStackTrace();
+                if (tempFile != null && tempFile.exists()) {
+                    tempFile.delete();
+                }
+                sendMessageWithMenu(chatId, "⚠️ Не удалось воспроизвести голосовое: " + e.getMessage());
+            }
+        }).start();
+    }
+
+    private void playAudioFile(File audioFile, String chatId) {
+        MediaPlayer mp = new MediaPlayer();
+        try {
+            mp.setAudioAttributes(new AudioAttributes.Builder()
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .build());
+            mp.setDataSource(audioFile.getAbsolutePath());
+            mp.setOnCompletionListener(player -> {
+                player.release();
+                if (audioFile.exists()) audioFile.delete();
+            });
+            mp.setOnErrorListener((player, what, extra) -> {
+                player.release();
+                if (audioFile.exists()) audioFile.delete();
+                sendMessageWithMenu(chatId, "⚠️ Ошибка воспроизведения аудио на ТВ (code " + what + ").");
+                return true;
+            });
+            mp.prepare();
+            mp.start();
+            sendMessageWithMenu(chatId, "🔊 Голосовое сообщение воспроизводится на телевизоре!");
+        } catch (Exception e) {
+            mp.release();
+            if (audioFile.exists()) audioFile.delete();
+            sendMessageWithMenu(chatId, "⚠️ Ошибка запуска MediaPlayer: " + e.getMessage());
+        }
     }
 
     public static void sendAskTimeRequest(Context context) {

@@ -49,6 +49,12 @@ public class AppPreferences {
     // Immediate manual lock requested by parent without messing up usage counters
     private static final String KEY_FORCE_LOCKED = "force_locked";
 
+    // Progressive wrong-PIN lockout state (persisted so Back/Home cannot bypass)
+    private static final String KEY_FAILED_PIN_ATTEMPTS = "failed_pin_attempts";
+    private static final String KEY_PIN_LOCKOUT_UNTIL = "pin_lockout_until";
+    public static final String DEFAULT_PARENT_PIN = "UP,UP,DOWN,DOWN";
+    private static final int[] PIN_TIMEOUT_SECONDS = {5, 15, 30, 60, 180};
+
     private final SharedPreferences prefs;
 
     public AppPreferences(Context context) {
@@ -59,11 +65,54 @@ public class AppPreferences {
      * Parent PIN: Bypasses all locks until TV sleep. Default: UP,UP,DOWN,DOWN.
      */
     public String getParentPin() {
-        return prefs.getString(KEY_PARENT_PIN, "UP,UP,DOWN,DOWN");
+        return prefs.getString(KEY_PARENT_PIN, DEFAULT_PARENT_PIN);
     }
 
     public void setParentPin(String pin) {
         prefs.edit().putString(KEY_PARENT_PIN, pin).apply();
+        resetPinLockout();
+    }
+
+    public synchronized void resetParentPinToDefault() {
+        prefs.edit()
+                .putString(KEY_PARENT_PIN, DEFAULT_PARENT_PIN)
+                .putInt(KEY_FAILED_PIN_ATTEMPTS, 0)
+                .putLong(KEY_PIN_LOCKOUT_UNTIL, 0L)
+                .apply();
+    }
+
+    public int getFailedPinAttempts() {
+        return prefs.getInt(KEY_FAILED_PIN_ATTEMPTS, 0);
+    }
+
+    public int getPinLockoutRemainingSeconds() {
+        long until = prefs.getLong(KEY_PIN_LOCKOUT_UNTIL, 0L);
+        long diffMs = until - System.currentTimeMillis();
+        if (diffMs <= 0) return 0;
+        return (int) Math.ceil(diffMs / 1000.0);
+    }
+
+    /**
+     * Increments failed PIN attempts and applies a progressive timeout (5s -> 15s -> 30s -> 60s -> 180s).
+     * Returns the applied timeout duration in seconds.
+     */
+    public synchronized int recordFailedPinAttempt() {
+        int attempts = prefs.getInt(KEY_FAILED_PIN_ATTEMPTS, 0) + 1;
+        int idx = Math.min(attempts - 1, PIN_TIMEOUT_SECONDS.length - 1);
+        int timeoutSec = PIN_TIMEOUT_SECONDS[idx];
+        long until = System.currentTimeMillis() + (timeoutSec * 1000L);
+        prefs.edit()
+                .putInt(KEY_FAILED_PIN_ATTEMPTS, attempts)
+                .putLong(KEY_PIN_LOCKOUT_UNTIL, until)
+                .apply();
+        return timeoutSec;
+    }
+
+    public synchronized void resetPinLockout() {
+        prefs.edit()
+                .putInt(KEY_FAILED_PIN_ATTEMPTS, 0)
+                .putLong(KEY_PIN_LOCKOUT_UNTIL, 0L)
+                .apply();
     }
 
     public int getDailyLimitMinutes() {

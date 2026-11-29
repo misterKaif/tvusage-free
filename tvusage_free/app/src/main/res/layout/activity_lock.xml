@@ -69,6 +69,17 @@
             android:background="@drawable/pin_dot_empty" />
     </LinearLayout>
 
+    <TextView
+        android:id="@+id/tvLockoutStatus"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:text=""
+        android:textColor="#FF5252"
+        android:textSize="20sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
     <!-- Up / Down / Left / Right pill button indicators matching kidtvlock.png -->
     <LinearLayout
         android:layout_width="wrap_content"
